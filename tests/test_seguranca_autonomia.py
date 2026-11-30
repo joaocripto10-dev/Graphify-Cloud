@@ -273,9 +273,28 @@ class TestValidadorAutonomia(_CasoValidador):
     def test_regras_do_executor_sao_exatas(self):
         self.assertTrue(all('*' not in r for r in V.ALLOW_EXECUTOR))
         self.assertNotIn('Bash(bash scripts/testar.sh arquivo)', V.ALLOW_AUTONOMIA)
-        c = self.alterada(autonomia, lambda c: c['permissions']['allow'].remove(
-            'Bash(bash scripts/testar.sh motor)'))
-        self.assert_viola(c, 'autonomia: allow sem a regra exata Bash(bash scripts/testar.sh motor)')
+        motor = f'Bash(bash "{V.EXECUTOR_ABSOLUTO}" motor)'
+        self.assertIn(motor, V.ALLOW_EXECUTOR)
+        c = self.alterada(autonomia, lambda c: c['permissions']['allow'].remove(motor))
+        self.assert_viola(c, f'autonomia: allow sem a regra exata {motor}')
+
+    def test_executor_e_citado_pelo_caminho_absoluto(self):
+        """P1 (27/11/2026): a regra relativa casava "cd docs && bash scripts/testar.sh conferir"
+        e rodava o executor relativo a pasta corrente. So o caminho absoluto do executor
+        verdadeiro e homologado; a forma relativa em allow e violacao."""
+        self.assertEqual(V.EXECUTOR_ABSOLUTO,
+                         'C:/Projetos/JG DADOS/Graphify-Cloud/scripts/testar.sh')
+        self.assertEqual(len(V.ALLOW_EXECUTOR), len(V.MODALIDADES_LIBERADAS))
+        allow = self.cfg['permissions']['allow']
+        for s in V.MODALIDADES_LIBERADAS:
+            with self.subTest(modalidade=s):
+                exata = f'Bash(bash "{V.EXECUTOR_ABSOLUTO}" {s})'
+                relativa = f'Bash(bash scripts/testar.sh {s})'
+                self.assertIn(exata, V.ALLOW_EXECUTOR)
+                self.assertIn(exata, allow)
+                self.assertNotIn(relativa, allow)
+                c = self.alterada(autonomia, lambda c: c['permissions']['allow'].append(relativa))
+                self.assert_viola(c, f'allow fora da lista homologada: {relativa}')
 
     def test_modo_auto_precisa_estar_desligado(self):
         c = self.alterada(autonomia, lambda c: c['permissions'].pop('disableAutoMode'))

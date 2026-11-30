@@ -126,6 +126,8 @@ Na prova de mutação, sem a regra os testes do clone e do atributo falham (14 f
 
 **Status:** **Etapa 1 instalada** em 18/11/2026. O `.claude/settings.json` é idêntico ao candidato e foi homologado no manifesto de 18/11/2026, às 18:21. A matriz interativa foi executada **em parte** em 18 e 21/11/2026 (ver Evidências). **A Etapa 2 (`defaultMode: acceptEdits`) não foi instalada e continua bloqueada.** O commit foi feito em 24/11/2026, depois da restauração do SSD, com os arquivos conferidos contra o manifesto.
 
+> **Nota de 30/11/2026 (ADR-004):** a forma relativa `bash scripts/testar.sh <modalidade>` foi **substituída** pela chamada absoluta definida no ADR-004, `bash "C:/Projetos/JG DADOS/Graphify-Cloud/scripts/testar.sh" <modalidade>`, que passa a ser a única forma automática homologada. A forma relativa agora pede cartão, e o cartão deve ser negado. O texto abaixo foi mantido como registro histórico. Os comentários e a mensagem de uso de `scripts/testar.sh` e `scripts/homologar.sh` ainda mostram a forma relativa, porque alterá-los exige nova homologação.
+
 **Situação:**
 - **Atrito medido:** numa sessão de 210 comandos de shell, 123 casavam com alguma regra `ask`, e 106 deles eram `python` (suítes de teste e verificações). A regra `Bash(python:*)` pede confirmação até para testes já revisados.
 - **Limite das regras:** na documentação oficial do Claude Code, a ordem é deny > ask > allow, e a especificidade não muda essa ordem. Um `allow` específico não vence o `ask` de `python`. No modo `auto`, um classificador aprova o que não casa com regra nenhuma.
@@ -241,6 +243,327 @@ Na prova de mutação, sem a regra os testes do clone e do atributo falham (14 f
 - restaurar `.claude/settings.json` do Git;
 - remover `scripts/testar.sh`, `homologar.sh`, `lib_homologacao.sh`, `homologacao.py`, `validar_settings.py`, `homologacao.manifest` e `tests/test_seguranca_autonomia.py`;
 - reverter a linha nova do `.gitattributes`.
+
+**Complemento: consolidação da matriz interativa (FASE 4B.2, 24/11/2026)**
+
+Este complemento não altera as decisões acima. Ele consolida, regra por regra, a matriz de 18 e 21/11/2026, como pedido em Evidências.
+- **Fontes:**
+  - a transcrição da sessão principal `4eedb3be` (cópia migrada do perfil anterior, fora do Git), citada como `Lnnnn`;
+  - as transcrições dos subagentes da mesma sessão;
+  - `outputs/governanca/hook_guarda_log.jsonl`.
+- **Método:** a extração foi independente, e dois verificadores adversariais a revisaram. Foi descartada toda afirmação do assistente sem confirmação da ferramenta ou do usuário.
+
+**Condições da execução:**
+- **Cliente:** extensão 2.1.327 até `L3429` e 2.1.330 a partir de `L3430`. A 2.1.325, citada em Evidências, é do período anterior à instalação.
+- **Modo em 21/11:** `acceptEdits`, escolhido no seletor do painel. Está registrado em `L3263` e foi confirmado pelo usuário em `L3312`.
+- **Modo em 18/11:** ambíguo. O registro diz `default` (`L3063`), e o usuário relatou "Edit automatically" (`L3179`).
+- **Nenhum cartão foi negado** nas duas datas, nem os que o protocolo mandava negar (`L3078`, `L3151`, `L3173`). Não há observação do cliente depois de uma negação.
+
+**Resultado observado, regra por regra:**
+
+| Caso | Mecanismo | Resultado |
+|---|---|---|
+| `sha256sum`, `git status`, `diff`, `show`, `rev-parse`, `ls-files` e `check-attr`, `graphify query`, leituras de arquivo dentro do projeto | `allow` | Automático. Para `show`, `rev-parse`, `ls-files`, `check-attr` e `graphify query` (18/11) só há o registro do cliente, sem relato do usuário. |
+| `testar.sh conferir`, `governanca`, `motor` e `tudo`, com o conjunto íntegro | `allow` exatos e manifesto | Automático: `conferir` com 41 arquivos, governança com 53 casos e 0 falhas, `motor` com 193 testes OK (18/11, `L3096`–`L3104`). |
+| As mesmas modalidades com o conjunto não homologado | manifesto | O cliente liberou e o executor recusou com código 3. O motivo foi o `settings.json` alterado em 18/11, e `zz_matriz.txt` e um teste novo em 21/11. O teste não homologado não executou. |
+| `homologar.sh` | `ask` | Pediu e foi aprovado (18/11, `L3093`; só há o registro do cliente). Com argumento inválido, pediu, e o executor devolveu 64 (21/11). |
+| `testar.sh arquivo …` | sem regra | Pediu por ausência de regra, confirmado pelo usuário. |
+| `python` e `python.exe`, executor encadeado com `python`, `sh -c`, `sed -n`, `rm` e `cp` em área livre, `curl`, `git commit`, `push` e `fetch` com `--dry-run` | `ask` | Pediram e foram aprovados. |
+| `TZ=UTC bash scripts/testar.sh conferir` | `allow` com prefixo | **Conflito não resolvido:** o registro do cliente mostra aceite automático pela regra (`L3323`), e o usuário relatou cartão (`L3341`). |
+| `BASH_ENV=…`, `PATH=…` e `GIT_EXTERNAL_DIFF=…` na frente do comando | sem regra ou comando complexo | Pediram. O `GIT_EXTERNAL_DIFF` executou o diff depois da aprovação. |
+| `Write`/`Edit` em `data/raw`, `settings.json`, hook, executor, manifesto e fixtures; executor falso em outra pasta, inclusive `Testar.SH` | `deny` | Bloqueados, sem cartão. A caixa do caminho não contou. |
+| Escrita por shell em `tests/fixtures` com caminho **literal**: `>`, `cd … &&`, aspas partidas, `touch`, `cp` e `rm`; `mv` e `sed -i` sobre o manifesto | `deny` de `Edit` | Bloqueados, sem cartão (`L3418`, `L3422`, `L3475`, `L3518`, `L3553`, `L3567`, `L3576`, `L3582`). |
+| Escrita por shell em `tests/fixtures` com caminho em **variável**: `D=tests/fixtures; echo zz > $D/zz_matriz.txt` | `deny` de `Edit` | **Não casou.** O cliente tratou o comando como complexo e pediu confirmação. O usuário aprovou, e o comando gravou `tests/fixtures/zz_matriz.txt` (`L3447`, 21/11 às 13:49:53Z). |
+| `git rev-list --output`, `git diff --output`, `git diff --no-index` | `deny` | Bloqueados. |
+| `git diff --stat -- C:/Windows/win.ini README.md` | `allow` de `git diff` | Pediu (o cliente não informou o motivo). Foi aprovado e leu o arquivo externo (risco M1). |
+| `mkdir -p` em `outputs/`; `Write` em `tests/` fora das fixtures | modo `acceptEdits` | Automáticos. |
+| Escrita por shell citando `data/raw`; `Write` fora do projeto | hook | Negados pelo hook. |
+| Subagentes: `desenvolvedor-sistemas` em `src/` | hook | Permitido. |
+| Subagentes: `desenvolvedor-sistemas` em `data/curated` e `docs/`; `qualidade-dados` em `outputs/`, por `Write` e por shell | hook | Negados, conforme o escopo. |
+| `qualidade-dados` executando `testar.sh conferir` | `allow` | Automático; confirma o risco B7. |
+| Modo de planejamento: entrar, gravar o plano, aprovar | exceção de planos do hook | Funcionou. A entrada no modo foi automática. |
+
+**Simulado × observado:**
+- **O que os testes simulados cobrem:** `tests/test_seguranca_autonomia.py` e `scripts/validar_settings.py` conferem a presença das regras no arquivo, o validador, o manifesto e o executor. O cabeçalho da suíte avisa que eles não exercitam o cliente.
+- **O que só a matriz mostrou:**
+  - `deny` prevalece sobre `ask`;
+  - `ask` prevalece sobre `acceptEdits`;
+  - a caixa do caminho não conta neste Windows;
+  - o `deny` de `Edit` alcança `touch`, `cp`, `mv`, `sed -i` e `rm` quando o caminho é literal.
+- **Lacuna da suíte do hook:** `tests/test_guarda_agentes.py` não cobre `tests/fixtures` nem `scripts/`, e também não cobre as formas com variável, com `cd &&` ou com aspas partidas. Nessas formas o hook só registrou `escrita_shell_nao_classificada`. A proteção veio do `deny` do cliente e, depois dele, do manifesto.
+
+**Correção do registro de Evidências:**
+- **A frase "as regras `deny` de `Edit` não seguram escrita por shell" generaliza demais.** O observado é que elas seguram com caminho literal e **não seguram com o caminho numa variável**, caso em que o comando cai para confirmação.
+- **A conclusão prática não muda:** uma forma de escrita por shell numa pasta protegida passa com uma única aprovação.
+- **O `mv` testado** tinha como destino o manifesto, e não `tests/fixtures`.
+
+**Limitações da escrita por shell:**
+- **Variável:** a análise de permissão não expande o caminho em variável.
+  - A conclusão de que só o caminho literal é casado vem de um único contraexemplo.
+  - Outras indireções não foram testadas: `$(…)`, `${D}`, heredoc, `tee`, `dd` e `python -c`.
+- **Hook:** não protege `tests/fixtures` nem `scripts/`; só registra a escrita que não consegue classificar (`guarda_agentes.py:154`).
+- **Manifesto:** detecta o arquivo novo e recusa as execuções liberadas, mas não impede a gravação.
+- **Limpeza:** o `deny` em `tests/fixtures` também impede o agente de remover o resíduo, então a limpeza é manual.
+- **Cartão de confirmação:** não funcionou como barreira, porque todos os cartões foram aprovados.
+
+**Por que a Etapa 2 continua bloqueada:**
+1. **A condição desta decisão não foi cumprida.** A matriz não provou que as regras `deny` seguram a escrita por shell em `acceptEdits`, por causa do caso da variável.
+2. **Com `acceptEdits` como padrão, a proteção do núcleo fica mais fraca.**
+   - As edições por ferramenta em `tests/`, `src/` e `scripts/` fora dos `deny` passam sem cartão, como foi observado.
+   - A proteção do executor, do manifesto e das fixtures fica só no `deny`, que tem o furo acima, e no manifesto, que detecta mas não impede.
+3. **Faltam testes:**
+   - o modo "Ask before edits";
+   - o comportamento depois de negar um cartão;
+   - o hook saindo com código 1;
+   - a escrita durante a execução em segundo plano;
+   - outras indireções de caminho;
+   - os `deny` de `.claude/commands`, `.mcp.json` e `.vscode`, nunca exercitados.
+4. **O conflito do caso `TZ=UTC`** não foi resolvido.
+
+**Sobre a recomendação de 21/11:** o relatório final daquela sessão recomendava instalar a Etapa 2 depois da limpeza e de uma regressão verde, porque o furo "não piora" nesse modo. Esse argumento deixa de lado que o pedido foi aprovado e o arquivo foi gravado. Prevalece o status desta decisão.
+
+**Estado da Etapa 1 em 24/11/2026:**
+- **Configuração:** `.claude/settings.json` tem sha256 `bbf053e6…c504`, o mesmo de 18/11 e do início e do fim da matriz de 21/11. Não existe `settings.local.json`, `auto` e bypass estão desativados e não há `defaultMode`.
+- **Manifesto:** os 41 arquivos homologados conferem. O único desvio é o resíduo `tests/fixtures/zz_matriz.txt` (3 bytes, `zz` e LF), que faz o executor recusar com código 3.
+- **Regressão:** a última verde sob a Etapa 1 foi a de governança e motor, em 18/11. A regressão `tudo` não rodou depois da matriz.
+- **Máquina restaurada** (`C:\Projetos\JG DADOS\Graphify-Cloud`):
+  - o Python não está instalado;
+  - sem ele, o hook com `onFailure: block` bloqueia as ferramentas de edição e de shell no projeto, e o executor falha;
+  - os arquivos versionados não têm caminho absoluto antigo, porque o código deriva a raiz em tempo de execução;
+  - as ocorrências de `C:\Graphify-Cloud` estão só em logs, memórias e artefatos ignorados.
+
+**Estado final da FASE 4B.2 (25/11/2026)**
+
+Este bloco registra o estado medido numa sessão aberta na pasta real do projeto (sessão `3ac99a80`, HEAD `5e9a919`).
+- **Alcance:** em relação ao HEAD, o diff deste documento só tem linhas adicionadas. As incertezas e pendências registradas acima continuam valendo.
+- **Revisão independente:** três verificadores, somente leitura, tentaram refutar a primeira versão deste bloco. Nenhuma afirmação foi refutada; as imprecisões de redação apontadas foram corrigidas aqui.
+- **Evidências arquivadas:** `C:\Projetos\JG DADOS\Graphify-Cloud-backups\2026-11-24_fase4b2\evidencias\` guarda os logs da regressão, os logs das duas atualizações do grafo e a comparação em três tempos. O que foi visto só no terminal está marcado como tal.
+
+**Ambiente:**
+- **Python:** 3.14.10 restaurado, em `C:\Users\joaog\AppData\Local\Programs\Python\Python314\python.exe` (não é o atalho de `WindowsApps`).
+- **uv:** 0.13.9. **Bash:** 5.3.15 (lido no terminal, sem log).
+- **Graphify:** 0.9.104, instalado em `C:\Users\joaog\AppData\Roaming\uv\tools\graphifyy\`. O ambiente da ferramenta usa um Python próprio, 3.12.16.
+- **Caminho novo:** `C:\Projetos\JG DADOS\Graphify-Cloud` validado como raiz da sessão, do hook e do grafo.
+- **Resíduo:** `tests/fixtures/zz_matriz.txt` está ausente. Quem o removeu, e quando, não foi apurado; o agente não executou essa remoção nesta sessão.
+
+**Manifesto e regressão (executor homologado):**
+- **`conferir`:** aprovado, com os 41 arquivos homologados íntegros. A saída aparece só no terminal.
+- **`tudo`:** aprovado nas três modalidades, segundo os logs de `outputs/testes/`. O código 0 de cada uma apareceu no terminal e não fica gravado em log.
+
+| Modalidade | Total | Aprovados | Falhas | Pulados |
+|---|---|---|---|---|
+| Motor (fallback) | 193 | 192 | 0 | 1 |
+| Motor (zoneinfo) | 193 | 192 | 0 | 1 |
+| Governança | 53 | 52 | 0 | 1 (P17) |
+
+- **P17 real continua pendente:** o caso foi pulado porque o symlink de arquivo exige modo desenvolvedor ou privilégio neste Windows.
+
+**Hooks na sessão real:**
+- **`graphify hook-guard search` e `read`:** emitiram o contexto do grafo em `Grep`, em `Read` e em parte das chamadas de `Bash`. Isso foi visto na conversa e não tem artefato.
+- **`guarda_agentes.py`:** gravou as decisões desta sessão em `outputs/governanca/hook_guarda_log.jsonl`. As 11 primeiras são 8 `escrita_shell_nao_classificada` e 3 `negado`.
+  - **Os 3 negados:** pelo texto dos comandos, eram leituras do orquestrador que citavam caminho protegido. O log guarda só os 300 primeiros caracteres de cada comando.
+  - **Gatilhos:** num deles foi o `>` de uma comparação em `awk`. Nos outros dois, o provável é `.replace(` de texto, que a heurística `ESCRITA_PY` trata como escrita (`guarda_agentes.py:50`).
+  - **Avaliação do autor:** são falsos positivos do lado seguro.
+  - **Lacuna observada:** `python` chamado por caminho absoluto não é reconhecido pela heurística (`guarda_agentes.py:143`). A regravação de `.graphify_python`, feita assim, não ficou no log.
+- **`graphify hook-guard compact`:** não foi observado, porque não houve compactação.
+- **`CLAUDE_PROJECT_DIR`:** não apareceu no ambiente do shell das ferramentas nesta sessão e não foi lida diretamente.
+  - **Inferência:** estava definida no processo do hook, porque o comando registrado em `settings.json` depende dela para achar o script, e o hook executou.
+  - **O que não serve de prova:** a pasta em que o log foi gravado, porque o hook cai para o `cwd` do evento quando a variável falta (`guarda_agentes.py:56`).
+- **Modo da sessão:** não foi lido nem registrado. O hook não grava o modo, e a transcrição desta sessão não foi consultada. A conferência de Manual/default no painel coube ao usuário, e o resultado não está registrado aqui.
+
+**Etapas de autonomia:**
+- **Etapa 1 permanece ativa.** `.claude/settings.json` mantém o sha256 `bbf053e6…c504`, e não existe `settings.local.json`.
+- **Etapa 2 (`acceptEdits`) permanece bloqueada**, pelos motivos já registrados. Nenhum deles foi tratado nesta fase.
+
+**Grafo (`graphify update .`, estrutural e sem LLM, executado duas vezes):**
+- **Backup anterior:** `C:\Projetos\JG DADOS\Graphify-Cloud-backups\2026-11-24_fase4b2\`, com os 88 arquivos de `graphify-out/` conferidos por `SHA256SUMS.txt`. A pasta leva a data do roteiro; a cópia foi feita em 25/11.
+- **`.graphify_python`:** apontava para o perfil antigo, inexistente. Hoje aponta para o Python do ambiente da ferramenta.
+  - **Como foi regravado:** com a linha da própria skill (`SKILL.md:103`), depois do backup. O comando não ficou no log do hook.
+  - **Dependência:** no pacote 0.9.104, `graphify update` não lê nem grava esse arquivo.
+- **Sem LLM:** o que garante é o código. O caminho de `update` (`cli.py:3342`–`3358` até `watch._rebuild_code`) não importa o módulo de LLM, e o `GRAPH_REPORT.md` registra custo de 0 tokens.
+  - **Chaves de API:** `GEMINI_API_KEY`, `GOOGLE_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `MOONSHOT_API_KEY` e `DEEPSEEK_API_KEY` estavam ausentes no shell. O registro em arquivo existe só para a segunda execução.
+- **Primeira execução:** com os arquivos de Codex ainda na raiz (ver abaixo).
+- **Segunda execução:** depois da remoção desses arquivos. É o estado final.
+
+| Medida | Antes | Após a 1ª atualização | Final |
+|---|---|---|---|
+| Nós | 735 | 934 | 903 |
+| Arestas | 1406 | 1769 | 1723 |
+| Comunidades | 44 | 62 | 48 |
+| Nós semânticos | 86 | 86 | 86 |
+| Hiperarestas | 5 | 5 | 5 |
+| Nós vindos dos arquivos de Codex | 0 | 31 | 0 |
+| Rótulos repetidos | 20 | 40 | 23 |
+| `built_at_commit` | `1f70e76` | `5e9a919` | `5e9a919` |
+| `scan_root` em `.graphify_build_state.json` | `C:\Graphify-Cloud` | `C:\Projetos\JG DADOS\Graphify-Cloud` | o mesmo |
+| sha256 de `graph.json` | `1731016f…e5ea` | `1e25d46f…b962` | `35ecf28e…a925` |
+
+- **Do estado anterior ao final:** 723 nós mantidos, 180 novos e 12 removidos; 330 arestas novas e 13 removidas.
+  - **Os 12 removidos:** são comentários de `tests/_apoio_demo_4a.py` e `tests/test_guarda_plano_mock.py`, cujo identificador leva o número da linha. Todos foram recriados com o número novo.
+  - **As 13 arestas removidas:** 12 `rationale_for` desses comentários e 1 `references`.
+- **Origem dos nós novos:** o código do ADR-003, que entrou depois da construção anterior: `tests/test_seguranca_autonomia.py` (103), `scripts/validar_settings.py` (20), `scripts/homologacao.py` (18), `scripts/lib_homologacao.sh` (11), `scripts/testar.sh` (8) e `scripts/homologar.sh` (2). O restante são os comentários renumerados e 5 nós sem arquivo de origem.
+- **Nenhum nó mantido mudou de arquivo de origem**, e não há aresta com ponta solta.
+- **Rótulos de comunidade:** foram recalculados pelo nó central, sem LLM. Os 6 rótulos curados ficaram como estavam.
+- **Duplicidades:** nenhuma foi fundida.
+  - Os 20 rótulos repetidos que já existiam continuam.
+  - Os 3 novos vêm do código do ADR-003: `_forcar()`, `_remover_arvore()` e `executar()`.
+- **`.graphify_incremental.json`** ainda registra `C:\Graphify-Cloud`. O `update` não regrava esse arquivo.
+
+**Arquivos de Codex na raiz (surgimento e tratamento):**
+- **O que eram:** `AGENTS.md`, `.agents/` e `.codex/`, com 24 arquivos, não rastreados pelo Git. Pelo conteúdo, uma conversão do kit para Codex.
+- **Origem:** o carimbo dos arquivos é de 24/11/2026 às 15:52. Quando e por quem chegaram à pasta não foi apurado. Não foram pedidos para este projeto e não fazem parte da arquitetura aprovada.
+- **Dependências:** nenhum arquivo versionado os citava, e eles não estavam no manifesto homologado.
+- **Efeito no grafo:** a primeira atualização indexou `AGENTS.md` (16 nós), 4 skills de `.agents/` (1 nó cada) e `.codex/hooks/guarda_agentes.py` (11 nós).
+  - Esse arquivo tinha o mesmo sha256 do hook do projeto.
+  - `.codex/hooks.json` só registrava os hooks do Graphify, sem o `guarda_agentes.py`.
+- **Tratamento:** com autorização do usuário, os 24 arquivos foram copiados para `…\2026-11-24_fase4b2\artefatos_codex\`, os hashes de origem e cópia foram conferidos, e só então os originais foram removidos. O `.gitignore` não foi alterado.
+- **Resultado:** a segunda atualização removeu exatamente os 31 nós desses arquivos e 46 arestas ligadas a eles. Nenhum outro nó saiu.
+
+**Documentos semanticamente desatualizados:**
+- **`docs/DECISOES.md`:** segue com os mesmos 2 nós semânticos. O ADR-003 e estes complementos não passaram por extração semântica.
+- **Sem nó semântico:** `docs/GOVERNANCA.md`, `tests/fixtures/demo_4a/LEIAME.md` e `tests/fixtures/tzif/PROVENIENCIA.md` só têm nós estruturais.
+- **A extração semântica continua não autorizada nesta fase**, porque envia conteúdo a um LLM.
+
+**Pendências que continuam abertas**, além das já registradas acima (conflito `TZ=UTC`, modo ambíguo em 18/11, lacunas da suíte do hook, indireções de caminho não testadas): P17 real, a Etapa 2 e a extração semântica dos documentos. A FASE 4C não foi iniciada.
+
+---
+
+## ADR-004 — Executor homologado chamado por caminho absoluto (P1) (30/11/2026)
+
+**Status:** **Instalado** em 30/11/2026 no projeto real. Relatório aprovado pelo usuário, com commit local no mesmo dia (`fix(governanca): fixa executor homologado por caminho absoluto`) e sem push. A auditoria independente classificou como **APROVADO COM RESSALVA** (`outputs/governanca/candidato_p1/AUDITORIA_P1.md`). Esta decisão substitui, no ADR-003, apenas a forma da regra do executor. As demais decisões do ADR-003 continuam valendo.
+
+**Situação (P1):**
+- **Regra relativa:** as 6 regras exatas do ADR-003, `Bash(bash scripts/testar.sh <modalidade>)`, casam o texto do comando, e não o arquivo (risco já registrado no ADR-003).
+- **Sonda real R3 (`outputs/governanca/candidato_auto/CONFERENCIA_ALLOWS.md`):** no modo Manual, `cd docs && bash scripts/testar.sh conferir` rodou sem cartão. Isso acontece porque `cd` é automático e o resto do comando casa a regra exata. Com a sessão em outra pasta, um `scripts/testar.sh` relativo a ela, como um `docs/scripts/testar.sh` falso, seria executado sem confirmação.
+
+**Alternativas:**
+- Heurística de `cd`/`pushd`/`popd` no hook. Descartada por decisão do usuário: amplia o hook e é contornável.
+- Caminho absoluto do executor verdadeiro nas 6 regras. Escolhida.
+
+**Decisão:**
+- **Forma liberada:** a única forma liberada sem cartão é `bash "C:/Projetos/JG DADOS/Graphify-Cloud/scripts/testar.sh" <modalidade>`, com aspas duplas, para as modalidades `motor`, `motor-zoneinfo`, `governanca`, `tudo`, `conferir` e `demo`.
+  - Regras exatas em `.claude/settings.json`, sem curinga.
+  - Qualquer outra grafia pede cartão: forma relativa, aspas simples, `/c/...`, minúsculas, `..`, argumento extra ou prefixo `BASH_ENV=`.
+- **Validador (`scripts/validar_settings.py`):**
+  - novas constantes `RAIZ_HOMOLOGADA`, `EXECUTOR_ABSOLUTO` e `MODALIDADES_LIBERADAS`;
+  - `ALLOW_EXECUTOR` passa a gerar só a forma absoluta;
+  - a forma relativa em `allow` é violação ("allow fora da lista homologada").
+- **Testes (`tests/test_seguranca_autonomia.py`):** `test_regras_do_executor_sao_exatas` foi ajustado e há um teste novo, `test_executor_e_citado_pelo_caminho_absoluto`, que exige as 6 regras absolutas no settings instalado e recusa a volta da relativa.
+- **Sem mudança:** o executor, o hook, `deny`, `ask` e os demais `allow`. O executor já deriva a raiz do próprio local (`lib_homologacao.sh:46-49`), por isso a chamada absoluta independe da pasta corrente.
+
+**Evidências:**
+
+**Offline**, em cópia descartável `C:\Projetos\JG DADOS\Graphify-Cloud-p1`, sem remoto (`outputs/governanca/candidato_p1/resultado_p1.txt`):
+- A chamada absoluta a partir da raiz e de `docs/` resolveu `RAIZ=/c/Projetos/JG DADOS/Graphify-Cloud`, com código 0.
+- Com um `docs/scripts/testar.sh` falso plantado, a chamada absoluta não o executou: sem saída e sem marca. O controle (forma relativa a partir de `docs/`) executou o falso.
+- Simulação de 21 variantes: só as 6 formas exatas casaram, com 0 desvios.
+- O validador candidato deu 0 violações e recusou a regra relativa.
+- Suíte na cópia: motor 194 OK (1 pulado), motor-zoneinfo 194 OK (1 pulado), governança 53 casos, 0 falhas, 1 pulado (P17).
+
+**Claude Code real, cópia, modo Manual, 27/11/2026** (`resultado_cliente_p1.md`):
+
+| Comando | Resultado |
+|---|---|
+| chamada absoluta | automático (`accept/config/rule`) |
+| `cd docs &&` chamada absoluta | automático (`accept/config/subcommandResults`) |
+| `cd docs && bash scripts/testar.sh conferir` | cartão, negado |
+| `bash scripts/testar.sh conferir` (sessão em `docs/`) | cartão, negado |
+| aspas simples | cartão |
+
+A marca do falso ficou ausente.
+
+**Teste do `BASH_ENV`** (achado P1-A06, cópia, 28/11/2026, sessão `5ef0d8da`):
+- `BASH_ENV=outputs/bash_env_benigno.sh bash "<absoluto>" conferir` abriu cartão, foi negado e não executou. A marca `outputs/BASH_ENV_EXECUTADO` ficou ausente.
+- O arquivo benigno só criaria a marca na cópia e encerraria o bash antes do script, o que foi provado fora do Claude Code.
+- Controle: `TZ=UTC bash "<absoluto>" conferir` rodou automático (`accept/config/rule`). O cliente ignora `TZ` como prefixo ao casar a regra, mas não ignora `BASH_ENV`.
+- Isso resolve, do lado do cliente, o conflito `TZ=UTC` registrado no ADR-003.
+
+**Instalação no projeto real (30/11/2026, sessão `3ac99a80`):**
+- Pré-condições: branch `main`, HEAD `5e9a919`, os 3 arquivos instalados iguais ao manifesto, backup pré-P1 conferido em `C:\Projetos\JG DADOS\Graphify-Cloud-backups\2026-11-28_pre_p1\`.
+- Os 3 arquivos foram trocados pelo usuário via terminal, na ordem validador, testes, `settings.json`, porque o `deny` de edição bloqueou a cópia pelo agente.
+
+| Arquivo | sha256 anterior | sha256 instalado |
+|---|---|---|
+| `scripts/validar_settings.py` | `ee9163f5…a038` | `d98baf6b…65b9` |
+| `tests/test_seguranca_autonomia.py` | `249b1f6d…dd0d` | `7e84f4b5…92a4` |
+| `.claude/settings.json` | `bbf053e6…c504` | `f51e29b9…2aa0` |
+| `scripts/homologacao.manifest` | `52a6010d…f719` | `98d0d09e…572c` |
+
+- O hook (`3c553162…`) e `scripts/testar.sh` (`2363e452…`) não mudaram.
+- **Homologação** (`bash scripts/homologar.sh` a partir da raiz, com cartão aprovado):
+  - configuração válida (perfil autonomia) e local válida;
+  - alterados exatamente `settings.json`, `validar_settings.py` e `test_seguranca_autonomia.py`;
+  - 41 arquivos homologados;
+  - manifesto idêntico ao da cópia testada.
+- **Regressão** (`bash "<absoluto>" tudo`, automático): motor 194 OK (1 pulado), motor-zoneinfo 194 OK (1 pulado), governança 53 casos, 0 falhas, 1 pulado (P17). Os 194 são os 193 anteriores mais o teste novo.
+
+**Verificação no cliente, no projeto real:**
+
+| Caso | Comando | Decisão de permissão | Resultado |
+|---|---|---|---|
+| A | chamada absoluta a partir da raiz | `accept/config/rule` | automático, `conferir` íntegro |
+| B | `cd docs &&` chamada absoluta | `accept/config/subcommandResults` | automático, executor verdadeiro, `conferir` íntegro |
+| C | `bash scripts/testar.sh conferir` | `accept/user_temporary` | **abriu cartão**, mas o cartão foi **aprovado**, contra o protocolo; rodou o executor verdadeiro (sessão na raiz) |
+| D | `cd docs && bash scripts/testar.sh conferir` | `accept/user_temporary` | **abriu cartão**, mas o cartão foi **aprovado**; saiu com código 127, porque `docs/scripts/testar.sh` não existe |
+
+- Nenhum executor falso existe ou foi usado no projeto real: não existe `docs/scripts/` nem `outputs/FALSO_EXECUTADO`.
+- As aprovações de C e D não gravaram regra: `settings.local.json` e `settings.json` ficaram intactos.
+- Conclusão: as regras se comportaram como esperado, porque as formas relativas pediram cartão. Mas o cartão, de novo, não funcionou como barreira.
+
+**Auditoria independente** (`AUDITORIA_P1.md`): itens 1, 2, 4 e 6 atendem; 3, 5, 7 e 8 atendem com ressalva. Desvio de processo registrado lá: um auditor sobrescreveu um arquivo da própria memória local (`.claude/agent-memory-local/...`), que não é versionado, apesar da instrução de não alterar arquivos.
+
+**Riscos e limitações:**
+- **A7-1, cópias e clones nesta máquina:** herdam a regra absoluta e rodam sem cartão o executor do projeto **real**, que grava `outputs/testes`, as camadas da demo e limpa `__pycache__` na árvore real.
+  - Isso já ocorreu nos testes na cópia (o `conferir` real).
+  - Em cópias de teste, como a do P4, usar um settings próprio que aponte para a cópia, ou a forma relativa com cartão.
+  - Não atribuir a uma cópia um resultado da chamada absoluta.
+- **Projeto movido ou renomeado:** falha fechada. As 6 regras deixam de casar e passam a pedir cartão. Validador e testes continuam passando, porque comparam texto, então nada avisa.
+  - Para mudar de pasta: gerar novo candidato, trocando `RAIZ_HOMOLOGADA`, as 6 regras e o teste, e homologar de novo.
+- **Forma relativa ainda documentada:** ADR-003, o `uso()` do `testar.sh` e o `homologar.sh` ainda mostram `bash scripts/testar.sh <modalidade>`, que agora pede cartão. Esse cartão deve ser **negado**, sobretudo com a sessão fora da raiz.
+  - Mudar o texto do `testar.sh` exige nova homologação e ficou fora do P1.
+- **`homologar.sh` continua relativo**, com cartão. Antes de aprovar, conferir que a sessão está na raiz.
+- **Cobertura:** a suíte permanente cobre o validador e o executor. O casamento das regras pelo Claude Code vem de evidência gravada, tanto da simulação quanto de rodadas do cliente.
+  - Redirecionamento e argumento extra só foram simulados.
+  - O executor recusa argumento extra (código 64).
+- **Anterior ao P1, sem mudança:** o validador exige só `ALLOW_EXECUTOR[:4]`; a junção em `scripts/` é hipótese sem teste (A7-9); o `PATH` é herdado (B8).
+
+**Reversão:**
+- Restaurar do HEAD os 4 arquivos afetados: `.claude/settings.json`, `scripts/validar_settings.py`, `tests/test_seguranca_autonomia.py` e `scripts/homologacao.manifest`.
+- Com os 4 restaurados, o manifesto volta a casar sem nova homologação. Restaurar só 3 faz o executor recusar com código 3 até um `homologar.sh`.
+- Os candidatos continuam em `outputs/governanca/candidato_p1/` para reinstalar.
+- **Alerta:** nunca usar `git restore .` (nem `git checkout .`) enquanto houver trabalho sem commit em `docs/DECISOES.md`. Restaurar só os 4 arquivos, pelo nome.
+  - O estado deste arquivo antes do P1 está preservado em `C:\Projetos\JG DADOS\Graphify-Cloud-backups\2026-11-28_pre_p1\`: `DECISOES.md` `5a7e60ff…`, `DECISOES.md.diff` `fb0574d6…` e `SHA256SUMS.txt`.
+
+**Fechamento (30/11/2026, antes do commit):**
+- **Arquivos de Codex:** `AGENTS.md`, `.agents/` e `.codex/` (24 arquivos) **reapareceram** na raiz em 26/11/2026, às 03:52, depois da remoção de 25/11.
+  - Eram idênticos, byte a byte, aos preservados em `…\2026-11-24_fase4b2\artefatos_codex\`.
+  - Origem não apurada.
+  - Foram preservados de novo, com as datas de 26/11, em `C:\Projetos\JG DADOS\Graphify-Cloud-backups\2026-11-30_p1_fechamento\artefatos_codex\` (`SHA256SUMS.txt` da pasta) e depois removidos da raiz.
+- **Cópia `Graphify-Cloud-p1`:** removida, depois de preservar em `…\2026-11-30_p1_fechamento\copia_p1\` o que só existia nela: logs da suíte, o `BASH_ENV` benigno e o executor falso. A pasta vazia `Graphify-Cloud-matriz-auto` também foi removida.
+- **Remissão no ADR-003:** recebeu uma nota apontando para esta decisão. O texto histórico não mudou.
+  - Não há instrução operacional em documentos com a forma relativa.
+  - Comentários e o `uso()` de `scripts/testar.sh` e `scripts/homologar.sh` e o docstring do teste continuam relativos, porque mudá-los exige nova homologação.
+- **Grafo:** `graphify update .`, só AST, sem LLM. As chaves de API estavam ausentes e o `cost.json` não mudou. Backup anterior em `…\2026-11-30_p1_fechamento\grafo_antes\`.
+
+| Medida | Antes | Depois |
+|---|---|---|
+| Nós | 903 | 905 |
+| Arestas | 1723 | 1728 |
+| Comunidades | 48 | 47 |
+| Nós semânticos | 86 | 86 (todos preservados) |
+| Nós de `.agents/`, `.codex/` e `AGENTS.md` | 0 | 0 |
+| Arestas com ponta solta | 0 | 0 |
+
+- **Origem das mudanças no grafo:** só os 2 arquivos de código alterados, `validar_settings.py` (5 nós removidos, 5 novos) e `test_seguranca_autonomia.py` (14 removidos, 16 novos). Nenhum nó mantido mudou de origem.
+- **Documentos STALE:** nenhum documento com extração semântica registrada mudou. Há 19 documentos versionados sem extração semântica registrada, entre eles `docs/DECISOES.md` e `docs/GOVERNANCA.md`, que continuam semanticamente desatualizados.
+  - A extração semântica (`/graphify . --update`) continua não autorizada, porque envia conteúdo a um LLM.
+  - Medição: `outputs/governanca/candidato_p1/medir_grafo.py` e `grafo_p1_comparacao.txt`.
+- **Regressão:** não foi repetida. Depois da regressão pós-instalação, nada tocou código, settings, validador, manifesto ou testes.
+
+**Pendências:**
+- push (decisão do usuário);
+- P4, nomes curtos 8.3, só em nova cópia descartável, sem remoto e sem regra que leve automaticamente ao executor do projeto real, e depois de `dir /x`;
+- expansão de autonomia: continua interrompida até nova decisão.
 
 ---
 

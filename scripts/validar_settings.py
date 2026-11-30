@@ -57,8 +57,14 @@ ALLOW_BASE = (
 )
 
 EXECUTOR = 'scripts/testar.sh'
-ALLOW_EXECUTOR = tuple(f'Bash(bash scripts/testar.sh {s})' for s in
-                       ('motor', 'motor-zoneinfo', 'governanca', 'tudo', 'conferir', 'demo'))
+# P1 (27/11/2026): as regras exatas citam o executor VERDADEIRO por caminho absoluto. A forma
+# relativa "bash scripts/testar.sh <mod>" depende da pasta corrente: "cd docs && bash
+# scripts/testar.sh conferir" casava a regra e rodava o executor relativo a docs/. Agora a
+# forma relativa nao casa nenhuma regra allow (pede cartao) e, em allow, e violacao.
+RAIZ_HOMOLOGADA = 'C:/Projetos/JG DADOS/Graphify-Cloud'
+EXECUTOR_ABSOLUTO = f'{RAIZ_HOMOLOGADA}/{EXECUTOR}'
+MODALIDADES_LIBERADAS = ('motor', 'motor-zoneinfo', 'governanca', 'tudo', 'conferir', 'demo')
+ALLOW_EXECUTOR = tuple(f'Bash(bash "{EXECUTOR_ABSOLUTO}" {s})' for s in MODALIDADES_LIBERADAS)
 ALLOW_AUTONOMIA = ALLOW_EXECUTOR + (
     'Bash(git show *)', 'Bash(git rev-parse *)', 'Bash(git ls-files *)',
     'Bash(git check-attr *)',
